@@ -12,9 +12,9 @@ import com.example.campaignpaymentsystem.exception.CampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.CustomerCampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.CustomerNotFoundException;
 import com.example.campaignpaymentsystem.exception.InvalidCustomerCampaignException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
 import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CustomerCampaignMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CampaignRepository;
 import com.example.campaignpaymentsystem.repository.CustomerCampaignRepository;
 import com.example.campaignpaymentsystem.repository.CustomerRepository;
@@ -36,7 +36,7 @@ public class CustomerCampaignServiceImpl implements CustomerCampaignService{
     private final CustomerRepository customerRepository;
     private final CampaignRepository campaignRepository;
     private final CustomerCampaignMapper customerCampaignMapper;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxEventService outboxEventService;
 
     @Override
     public CustomerCampaignResponse joinCampaign(CustomerCampaignRequest customerCampaignRequest) {
@@ -93,7 +93,7 @@ public class CustomerCampaignServiceImpl implements CustomerCampaignService{
                 .campaignId(campaign.getId())
                 .joinedAt(savedCustomerCampaign.getJoinedAt()).build();
 
-        kafkaEventPublisher.publish(KafkaTopics.CUSTOMER_JOINED_CAMPAIGN, savedCustomerCampaign.getId().toString(), customerJoinedCampaignEvent);
+        outboxEventService.saveEvent("CUSTOMER_CAMPAIGN", "CUSTOMER_CAMPAIGN_CREATED", KafkaTopics.CUSTOMER_JOINED_CAMPAIGN, savedCustomerCampaign.getId().toString(), customerJoinedCampaignEvent);
 
         return customerCampaignMapper.toResponse(savedCustomerCampaign);
 

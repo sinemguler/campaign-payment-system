@@ -1,27 +1,30 @@
 package com.example.campaignpaymentsystem.kafka;
 
+import com.example.campaignpaymentsystem.constants.KafkaConsumerGroups;
 import com.example.campaignpaymentsystem.event.PaymentCreatedEvent;
-import com.example.campaignpaymentsystem.outbox.ProcessedEventService;
+import com.example.campaignpaymentsystem.kafka.consumer.PaymentEventConsumer;
+import com.example.campaignpaymentsystem.kafka.service.KafkaEventIdempotencyService;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class PaymentEventConsumerTest {
 
     private PaymentEventConsumer paymentEventConsumer;
-    private ProcessedEventService processedEventService;
+    private KafkaEventIdempotencyService kafkaEventIdempotencyService;
 
     @BeforeEach
     void setUp(){
-        processedEventService = Mockito.mock(ProcessedEventService.class);
-        paymentEventConsumer = new PaymentEventConsumer(processedEventService);
+        kafkaEventIdempotencyService = Mockito.mock(KafkaEventIdempotencyService.class);
+        paymentEventConsumer = new PaymentEventConsumer(kafkaEventIdempotencyService);
     }
 
 
@@ -38,13 +41,47 @@ public class PaymentEventConsumerTest {
         ConsumerRecord<String, PaymentCreatedEvent> record =
                 new ConsumerRecord<>("payment-topic", 0, 0L, "payment-10", event);
 
-        record.headers().add(
-                "outbox-event-id",
-                "1".getBytes(StandardCharsets.UTF_8)
-        );
+        when(kafkaEventIdempotencyService.isFirstProcessing(
+                record,
+                KafkaConsumerGroups.PAYMENT_GROUP
+        )).thenReturn(true);
 
         assertDoesNotThrow(
                 () -> paymentEventConsumer.consumePaymentEvent(record)
+        );
+
+        verify(kafkaEventIdempotencyService).isFirstProcessing(
+                record,
+                KafkaConsumerGroups.PAYMENT_GROUP
+        );
+    }
+
+    @Test
+    void shouldIgnoreDuplicatePaymentEvent() {
+
+        PaymentCreatedEvent event = PaymentCreatedEvent.builder()
+                .paymentId(10L)
+                .customerId(1L)
+                .amount(new BigDecimal("100.00"))
+                .paymentStatus("PENDING")
+                .paymentDate(LocalDateTime.now())
+                .build();
+
+        ConsumerRecord<String, PaymentCreatedEvent> record =
+                new ConsumerRecord<>("payment-topic", 0, 0L, "payment-10", event);
+
+        when(kafkaEventIdempotencyService.isFirstProcessing(
+                record,
+                KafkaConsumerGroups.PAYMENT_GROUP
+        )).thenReturn(false);
+
+        assertDoesNotThrow(
+                () -> paymentEventConsumer.consumePaymentEvent(record)
+        );
+
+        verify(kafkaEventIdempotencyService).isFirstProcessing(
+                record,
+                KafkaConsumerGroups.PAYMENT_GROUP
         );
     }
 

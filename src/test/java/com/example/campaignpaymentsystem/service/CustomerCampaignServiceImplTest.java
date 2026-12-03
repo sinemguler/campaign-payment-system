@@ -12,9 +12,8 @@ import com.example.campaignpaymentsystem.exception.CampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.CustomerCampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.CustomerNotFoundException;
 import com.example.campaignpaymentsystem.exception.InvalidCustomerCampaignException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
-import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CustomerCampaignMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CampaignRepository;
 import com.example.campaignpaymentsystem.repository.CustomerCampaignRepository;
 import com.example.campaignpaymentsystem.repository.CustomerRepository;
@@ -24,7 +23,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.awt.event.KeyAdapter;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -47,7 +45,7 @@ public class CustomerCampaignServiceImplTest {
     @Mock
     private  CustomerCampaignMapper customerCampaignMapper;
     @Mock
-    private KafkaEventPublisher kafkaEventPublisher;
+    private OutboxEventService outboxEventService;
     @InjectMocks
     private CustomerCampaignServiceImpl customerCampaignService;
 
@@ -105,7 +103,13 @@ public class CustomerCampaignServiceImplTest {
         verify(customerCampaignRepository)
                 .save(any(CustomerCampaign.class));
         verify(customerCampaignMapper).toResponse(customerCampaign);
-        verify(kafkaEventPublisher, times(1)).publish(eq(KafkaTopics.CUSTOMER_JOINED_CAMPAIGN), eq("1"), any(CustomerJoinedCampaignEvent.class));
+        verify(outboxEventService, times(1)).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CustomerJoinedCampaignEvent.class)
+        );
     }
 
     @Test

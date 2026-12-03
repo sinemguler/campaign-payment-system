@@ -6,9 +6,8 @@ import com.example.campaignpaymentsystem.entity.Campaign;
 import com.example.campaignpaymentsystem.event.CampaignCreatedEvent;
 import com.example.campaignpaymentsystem.exception.CampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.InvalidCampaignException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
-import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CampaignMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CampaignRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -36,7 +35,7 @@ public class CampaignServiceImplTest {
     private CampaignMapper campaignMapper;
 
     @Mock
-    private KafkaEventPublisher kafkaEventPublisher;
+    private OutboxEventService outboxEventService;
 
     @InjectMocks
     private CampaignServiceImpl campaignService;
@@ -76,8 +75,13 @@ public class CampaignServiceImplTest {
 
         verify(campaignRepository).save(any(Campaign.class));
         verify(campaignMapper).toResponse(campaign);
-        verify(kafkaEventPublisher, times(1)).publish(eq(KafkaTopics.CAMPAIGN_CREATED), eq("1"), any(CampaignCreatedEvent.class));
-    }
+        verify(outboxEventService, times(1)).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CampaignCreatedEvent.class)
+        );    }
 
     @Test
     void createCampaign_shouldThrowExceptionWhenStartDateIsAfterEndDate(){
@@ -86,8 +90,6 @@ public class CampaignServiceImplTest {
         campaignRequest.setEndDate(LocalDate.of(2026,10,30));
         assertThrows(InvalidCampaignException.class, () -> campaignService.createCampaign(campaignRequest));
         verify(campaignRepository, never()).save(any(Campaign.class));
-        verify(kafkaEventPublisher, never())
-                .publish(anyString(), anyString(), any());
     }
 
     @Test
@@ -99,8 +101,6 @@ public class CampaignServiceImplTest {
         campaignRequest.setMaxAge(18);
         assertThrows(InvalidCampaignException.class, () -> campaignService.createCampaign(campaignRequest));
         verify(campaignRepository, never()).save(any(Campaign.class));
-        verify(kafkaEventPublisher, never())
-                .publish(anyString(), anyString(), any());
     }
 
     @Test

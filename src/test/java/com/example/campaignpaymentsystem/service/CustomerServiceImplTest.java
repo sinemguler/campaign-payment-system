@@ -5,9 +5,8 @@ import com.example.campaignpaymentsystem.dto.response.CustomerResponse;
 import com.example.campaignpaymentsystem.entity.Customer;
 import com.example.campaignpaymentsystem.event.CustomerCreatedEvent;
 import com.example.campaignpaymentsystem.exception.CustomerNotFoundException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
-import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CustomerMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CustomerRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -51,7 +50,7 @@ public class CustomerServiceImplTest {
     private ValueOperations<String, String> valueOperations;
 
     @Mock
-    private KafkaEventPublisher kafkaEventPublisher;
+    private OutboxEventService outboxEventService;
 
     @Test
     void createCustomer_shouldCreateCustomerSuccessfully(){
@@ -87,8 +86,13 @@ public class CustomerServiceImplTest {
 
         verify(customerRepository).save(any(Customer.class));
         verify(customerMapper).toResponse(savedCustomer);
-        verify(kafkaEventPublisher, times(1)).publish(eq(KafkaTopics.CUSTOMER_CREATED), eq("1"), any(CustomerCreatedEvent.class));
-
+        verify(outboxEventService, times(1)).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CustomerCreatedEvent.class)
+        );
 
     }
 

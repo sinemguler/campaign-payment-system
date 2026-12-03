@@ -7,15 +7,16 @@ import com.example.campaignpaymentsystem.enums.CampaignStatus;
 import com.example.campaignpaymentsystem.event.CampaignCreatedEvent;
 import com.example.campaignpaymentsystem.exception.CampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.InvalidCampaignException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
 import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CampaignMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CampaignRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -32,12 +33,13 @@ public class CampaignServiceImpl implements CampaignService {
     private final CampaignMapper campaignMapper;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxEventService outboxEventService;
 
     private static final Logger log =
             LoggerFactory.getLogger(CampaignServiceImpl.class);
 
     @Override
+    @Transactional
     public CampaignResponse createCampaign(CampaignRequest campaignRequest) {
         if (campaignRequest.getStartDate().isAfter(campaignRequest.getEndDate())) {
             throw new InvalidCampaignException("Start date cannot be after end date");
@@ -67,7 +69,7 @@ public class CampaignServiceImpl implements CampaignService {
                 .startDate(savedCampaign.getStartDate())
                 .endDate(savedCampaign.getEndDate()).build();
 
-        kafkaEventPublisher.publish(KafkaTopics.CAMPAIGN_CREATED, savedCampaign.getId().toString(), campaignCreatedEvent);
+        outboxEventService.saveEvent("CAMPAIGN", "CAMPAIGN_CREATED", KafkaTopics.CAMPAIGN_CREATED, savedCampaign.getId().toString(), campaignCreatedEvent);
 
         return campaignMapper.toResponse(savedCampaign);
     }

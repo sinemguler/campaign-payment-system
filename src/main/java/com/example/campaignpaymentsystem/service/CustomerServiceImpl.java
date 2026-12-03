@@ -5,9 +5,9 @@ import com.example.campaignpaymentsystem.dto.response.CustomerResponse;
 import com.example.campaignpaymentsystem.entity.Customer;
 import com.example.campaignpaymentsystem.event.CustomerCreatedEvent;
 import com.example.campaignpaymentsystem.exception.CustomerNotFoundException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
 import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.CustomerMapper;
+import com.example.campaignpaymentsystem.outbox.OutboxEventService;
 import com.example.campaignpaymentsystem.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -30,7 +30,7 @@ public class CustomerServiceImpl implements CustomerService{
     private final CustomerMapper customerMapper;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
-    private final KafkaEventPublisher kafkaEventPublisher;
+    private final OutboxEventService outboxEventService;
     private static final Logger log = LoggerFactory.getLogger(CustomerServiceImpl.class);
 
     @Override
@@ -52,7 +52,7 @@ public class CustomerServiceImpl implements CustomerService{
                 .email(savedCustomer.getEmail())
                 .build();
 
-        kafkaEventPublisher.publish(KafkaTopics.CUSTOMER_CREATED, savedCustomer.getId().toString(), customerCreatedEvent);
+        outboxEventService.saveEvent("CUSTOMER", "CUSTOMER_CREATED", KafkaTopics.CUSTOMER_CREATED, savedCustomer.getId().toString(), customerCreatedEvent);
 
         return customerMapper.toResponse(savedCustomer);
     }

@@ -8,7 +8,6 @@ import com.example.campaignpaymentsystem.enums.PaymentStatus;
 import com.example.campaignpaymentsystem.event.PaymentCreatedEvent;
 import com.example.campaignpaymentsystem.exception.CustomerNotFoundException;
 import com.example.campaignpaymentsystem.exception.PaymentNotFoundException;
-import com.example.campaignpaymentsystem.kafka.KafkaEventPublisher;
 import com.example.campaignpaymentsystem.kafka.KafkaTopics;
 import com.example.campaignpaymentsystem.mapper.PaymentMapper;
 import com.example.campaignpaymentsystem.outbox.OutboxEventService;
