@@ -334,7 +334,7 @@ public class CustomerCampaignServiceImplTest {
         expectedResponse.setJoinedAt(LocalDateTime.now());
 
         when(customerCampaignRepository.findAll()).thenReturn(customerCampaignList);
-        when(customerCampaignMapper.toResponse(customerCampaign)).thenReturn(expectedResponse);
+        when(customerCampaignMapper.toResponseList(customerCampaignList)).thenReturn(List.of(expectedResponse));
 
         List<CustomerCampaignResponse> result = customerCampaignService.getAllCustomerCampaigns();
 
@@ -343,7 +343,7 @@ public class CustomerCampaignServiceImplTest {
         assertEquals(expectedResponse.getCustomerCampaignStatus(), result.get(0).getCustomerCampaignStatus());
 
         verify(customerCampaignRepository).findAll();
-        verify(customerCampaignMapper).toResponse(customerCampaign);
+        verify(customerCampaignMapper).toResponseList(customerCampaignList);
     }
 
     @Test

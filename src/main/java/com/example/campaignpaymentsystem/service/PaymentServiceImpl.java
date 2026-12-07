@@ -19,71 +19,47 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
-public class PaymentServiceImpl implements PaymentService{
+public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final CustomerRepository customerRepository;
     private final PaymentMapper paymentMapper;
-    //private final KafkaEventPublisher kafkaEventPublisher;
     private final OutboxEventService outboxEventService;
 
     @Override
     @Transactional
     public PaymentResponse createPayment(PaymentRequest paymentRequest) {
-        Optional<Customer> customerOptional = customerRepository.findById(paymentRequest.getCustomerId());
-
-        if(customerOptional.isEmpty()){
-            throw new CustomerNotFoundException("Customer not found");
-        }
-
-        Customer customer = customerOptional.get();
+        LocalDateTime now = LocalDateTime.now();
+        Customer customer = findCustomerByIdOrThrow(paymentRequest.getCustomerId());
         Payment payment = new Payment();
         payment.setCustomer(customer);
-        payment.setPaymentDate(LocalDateTime.now());
+        payment.setPaymentDate(now);
         payment.setAmount(paymentRequest.getAmount());
         payment.setPaymentStatus(PaymentStatus.PENDING);
-        payment.setCreatedAt(LocalDateTime.now());
-        payment.setUpdatedAt(LocalDateTime.now());
+        payment.setCreatedAt(now);
+        payment.setUpdatedAt(now);
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        PaymentCreatedEvent event = PaymentCreatedEvent.builder()
-                .paymentId(savedPayment.getId())
-                .customerId(customer.getId())
-                .amount(savedPayment.getAmount())
-                .paymentStatus(savedPayment.getPaymentStatus().name())
-                .paymentDate(savedPayment.getPaymentDate())
-                .build();
-
-        //kafkaEventPublisher.publish(KafkaTopics.PAYMENT_CREATED, savedPayment.getId().toString(), event);
-
-        outboxEventService.saveEvent("PAYMENT", "PAYMENT_CREATED", KafkaTopics.PAYMENT_CREATED, savedPayment.getId().toString(), event);
+        savePaymentCreatedEventToOutbox(savedPayment, customer);
 
         return paymentMapper.toResponse(savedPayment);
     }
 
     @Override
     public PaymentResponse getPayment(Long id) {
-        Optional<Payment> paymentOptional = paymentRepository.findById(id);
-
-        if(paymentOptional.isEmpty()){
-            throw new PaymentNotFoundException("Payment not found");
-        }
-
-        Payment payment = paymentOptional.get();
+        Payment payment = findPaymentByIdOrThrow(id);
         return paymentMapper.toResponse(payment);
     }
 
     @Override
     public PaymentResponse updatePayment(Long id, PaymentRequest paymentRequest) {
-        Payment payment = paymentRepository.findById(id).orElseThrow(() -> new PaymentNotFoundException("Payment not found"));
-        Customer customer= customerRepository.findById(paymentRequest.getCustomerId()).orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+        Payment payment = findPaymentByIdOrThrow(id);
+        Customer customer = findCustomerByIdOrThrow(paymentRequest.getCustomerId());
 
         payment.setCustomer(customer);
         payment.setAmount(paymentRequest.getAmount());
@@ -96,11 +72,7 @@ public class PaymentServiceImpl implements PaymentService{
 
     @Override
     public void deletePayment(Long id) {
-        Optional<Payment> paymentOptional = paymentRepository.findById(id);
-
-        if(paymentOptional.isEmpty()){
-            throw new PaymentNotFoundException("Payment not found");
-        }
+        findPaymentByIdOrThrow(id);
 
         paymentRepository.deleteById(id);
     }
@@ -108,11 +80,28 @@ public class PaymentServiceImpl implements PaymentService{
     @Override
     public List<PaymentResponse> getAllPayments() {
         List<Payment> payments = paymentRepository.findAll();
-        List<PaymentResponse> paymentResponses = new ArrayList<>();
 
-        for(Payment payment : payments){
-            paymentResponses.add(paymentMapper.toResponse(payment));
-        }
-        return paymentResponses;
+        return paymentMapper.toResponseList(payments);
+    }
+
+    private Payment findPaymentByIdOrThrow(Long id) {
+        return paymentRepository.findById(id).orElseThrow(() -> new PaymentNotFoundException("Payment not found"));
+    }
+
+    private Customer findCustomerByIdOrThrow(Long id) {
+        return customerRepository.findById(id).orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+    }
+
+    private void savePaymentCreatedEventToOutbox(Payment payment, Customer customer) {
+        PaymentCreatedEvent event = PaymentCreatedEvent.builder()
+                .paymentId(payment.getId())
+                .customerId(customer.getId())
+                .amount(payment.getAmount())
+                .paymentStatus(payment.getPaymentStatus().name())
+                .paymentDate(payment.getPaymentDate())
+                .build();
+
+        outboxEventService.saveEvent("PAYMENT", "PAYMENT_CREATED", KafkaTopics.PAYMENT_CREATED, payment.getId().toString(), event);
+
     }
 }

@@ -158,15 +158,15 @@ public class PaymentServiceImplTest {
         expectedResponse.setCustomerId(customer.getId());
 
         when(paymentRepository.findAll()).thenReturn(paymentList);
-        when(paymentMapper.toResponse(payment)).thenReturn(expectedResponse);
+        when(paymentMapper.toResponseList(paymentList)).thenReturn(List.of(expectedResponse));
 
         List<PaymentResponse> result = paymentService.getAllPayments();
 
-        assertEquals(expectedResponse.getCustomerId(), result.get(0).getCustomerId());
-        assertEquals(expectedResponse.getPaymentStatus(), result.get(0).getPaymentStatus());
+        assertEquals(expectedResponse.getCustomerId(), result.getFirst().getCustomerId());
+        assertEquals(expectedResponse.getPaymentStatus(), result.getFirst().getPaymentStatus());
 
         verify(paymentRepository).findAll();
-        verify(paymentMapper).toResponse(payment);
+        verify(paymentMapper).toResponseList(paymentList);
     }
 
     @Test

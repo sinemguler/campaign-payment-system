@@ -13,11 +13,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.ValueOperations;
-import tools.jackson.databind.ObjectMapper;
-
-import java.time.Duration;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -41,13 +36,7 @@ public class CustomerServiceImplTest {
     private CustomerServiceImpl customerService;
 
     @Mock
-    private StringRedisTemplate redisTemplate;
-
-    @Mock
-    private ObjectMapper objectMapper;
-
-    @Mock
-    private ValueOperations<String, String> valueOperations;
+    private CustomerCacheService customerCacheService;
 
     @Mock
     private OutboxEventService outboxEventService;
@@ -61,6 +50,12 @@ public class CustomerServiceImplTest {
         customerRequest.setPhone("5551112233");
         customerRequest.setBirthDate(LocalDate.of(1995,5,10));
 
+        Customer mappedCustomer = new Customer();
+        mappedCustomer.setName("Test User");
+        mappedCustomer.setEmail("test@example.com");
+        mappedCustomer.setPhone("5551112233");
+        mappedCustomer.setBirthDate(LocalDate.of(1995, 5, 10));
+
         Customer savedCustomer = new Customer();
         savedCustomer.setId(1L);
         savedCustomer.setName("Test User");
@@ -73,6 +68,7 @@ public class CustomerServiceImplTest {
         expectedResponse.setName("Test User");
         expectedResponse.setEmail("test@example.com");
 
+        when(customerMapper.toEntity(customerRequest)).thenReturn(mappedCustomer);
         when(customerRepository.save(any(Customer.class))).thenReturn(savedCustomer);
         when(customerMapper.toResponse(savedCustomer)).thenReturn(expectedResponse);
 
@@ -84,6 +80,7 @@ public class CustomerServiceImplTest {
         assertEquals(expectedResponse.getName(), result.getName());
         assertEquals(expectedResponse.getEmail(), result.getEmail());
 
+        verify(customerMapper).toEntity(customerRequest);
         verify(customerRepository).save(any(Customer.class));
         verify(customerMapper).toResponse(savedCustomer);
         verify(outboxEventService, times(1)).saveEvent(
@@ -98,8 +95,6 @@ public class CustomerServiceImplTest {
 
     @Test
     void getCustomer_shouldReturnCustomerSuccessfully(){
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get("customer:1")).thenReturn(null);
         //Arange
         Customer customer = new Customer();
         customer.setId(1L);
@@ -111,14 +106,9 @@ public class CustomerServiceImplTest {
         expectedResponse.setName("Test User");
         expectedResponse.setEmail("test@example.com");
 
+        when(customerCacheService.getFromCache(1L)).thenReturn(null);
         when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
         when(customerMapper.toResponse(customer)).thenReturn(expectedResponse);
-
-        String json = """
-            {"id":1,"name":"Test User","email":"test@example.com"}
-            """;
-
-        when(objectMapper.writeValueAsString(expectedResponse)).thenReturn(json);
 
         //Act
         CustomerResponse result = customerService.getCustomer(1L);
@@ -128,21 +118,16 @@ public class CustomerServiceImplTest {
         assertEquals(expectedResponse.getName(), result.getName());
         assertEquals(expectedResponse.getEmail(), result.getEmail());
 
-        verify(valueOperations).get("customer:1");
+        verify(customerCacheService).getFromCache(1L);
         verify(customerRepository).findById(1L);
         verify(customerMapper).toResponse(customer);
-        verify(objectMapper).writeValueAsString(expectedResponse);
-        verify(valueOperations).set(
-                "customer:1",
-                json,
-                Duration.ofMinutes(10)
-        );
+        verify(customerCacheService).getFromCache(1L);
+        verify(customerCacheService).saveToCache(1L, expectedResponse);
     }
 
     @Test
     void getCustomer_shouldThrowExceptionWhenCustomerNotFound(){
-        when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get("customer:999")).thenReturn(null);
+        when(customerCacheService.getFromCache(999L)).thenReturn(null);
         when(customerRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThrows(
@@ -150,7 +135,7 @@ public class CustomerServiceImplTest {
                 () -> customerService.getCustomer(999L)
         );
 
-        verify(valueOperations).get("customer:999");
+        verify(customerCacheService).getFromCache(999L);
         verify(customerRepository).findById(999L);
     }
 
@@ -187,6 +172,8 @@ public class CustomerServiceImplTest {
         verify(customerRepository).findById(1L);
         verify(customerRepository).save(customer);
         verify(customerMapper).toResponse(customer);
+        verify(customerCacheService).evictCache(1L);
+        verify(customerMapper).updateEntity(customer, customerRequest);
     }
 
     @Test
@@ -214,6 +201,7 @@ public class CustomerServiceImplTest {
 
         verify(customerRepository).findById(1L);
         verify(customerRepository).deleteById(1L);
+        verify(customerCacheService).evictCache(1L);
     }
 
     @Test
@@ -240,15 +228,15 @@ public class CustomerServiceImplTest {
         expectedResponse.setEmail("test@example.com");
 
         when(customerRepository.findAll()).thenReturn(customerList);
-        when(customerMapper.toResponse(customer)).thenReturn(expectedResponse);
+        when(customerMapper.toResponseList(customerList)).thenReturn(List.of(expectedResponse));
 
         List<CustomerResponse> result = customerService.getAllCustomers();
 
         assertEquals(1, result.size());
-        assertEquals(expectedResponse.getId(), result.get(0).getId());
-        assertEquals(expectedResponse.getName(), result.get(0).getName());
+        assertEquals(expectedResponse.getId(), result.getFirst().getId());
+        assertEquals(expectedResponse.getName(), result.getFirst().getName());
 
         verify(customerRepository).findAll();
-        verify(customerMapper).toResponse(customer);
+        verify(customerMapper).toResponseList(customerList);
     }
 }

@@ -37,6 +37,9 @@ public class CampaignServiceImplTest {
     @Mock
     private OutboxEventService outboxEventService;
 
+    @Mock
+    private CampaignCacheService campaignCacheService;
+
     @InjectMocks
     private CampaignServiceImpl campaignService;
 
@@ -67,6 +70,7 @@ public class CampaignServiceImplTest {
 
         when(campaignRepository.save(any(Campaign.class))).thenReturn(campaign);
         when(campaignMapper.toResponse(campaign)).thenReturn(expectedResponse);
+        when(campaignMapper.toEntity(campaignRequest)).thenReturn(campaign);
 
         CampaignResponse result = campaignService.createCampaign(campaignRequest);
 
@@ -129,6 +133,8 @@ public class CampaignServiceImplTest {
 
         verify(campaignRepository).findById(1L);
         verify(campaignMapper).toResponse(campaign);
+        verify(campaignCacheService).getFromCache(1L);
+        verify(campaignCacheService).saveToCache(1L, expectedResponse);
     }
 
     @Test
@@ -156,17 +162,17 @@ public class CampaignServiceImplTest {
         expectedResponse.setDescription("Test Campaign Description");
 
         when(campaignRepository.findAll()).thenReturn(campaignList);
-        when(campaignMapper.toResponse(campaign)).thenReturn(expectedResponse);
+        when(campaignMapper.toResponseList(campaignList)).thenReturn(List.of(expectedResponse));
 
         List<CampaignResponse> result = campaignService.getAllCampaigns();
 
         assertEquals(1, result.size());
-        assertEquals(expectedResponse.getId(), result.get(0).getId());
-        assertEquals(expectedResponse.getName(), result.get(0).getName());
-        assertEquals(expectedResponse.getDescription(), result.get(0).getDescription());
+        assertEquals(expectedResponse.getId(), result.getFirst().getId());
+        assertEquals(expectedResponse.getName(), result.getFirst().getName());
+        assertEquals(expectedResponse.getDescription(), result.getFirst().getDescription());
 
         verify(campaignRepository).findAll();
-        verify(campaignMapper).toResponse(campaign);
+        verify(campaignMapper).toResponseList(campaignList);
     }
 
     @Test
@@ -206,6 +212,7 @@ public class CampaignServiceImplTest {
         verify(campaignRepository).findById(1L);
         verify(campaignRepository).save(campaign);
         verify(campaignMapper).toResponse(campaign);
+        verify(campaignCacheService).evictCache(1L);
     }
 
     @Test
@@ -257,6 +264,7 @@ public class CampaignServiceImplTest {
 
         verify(campaignRepository).findById(1L);
         verify(campaignRepository).deleteById(1L);
+        verify(campaignCacheService).evictCache(1L);
     }
 
     @Test
@@ -266,5 +274,21 @@ public class CampaignServiceImplTest {
         verify(campaignRepository).findById(999L);
     }
 
+    @Test
+    void getCampaign_shouldReturnCachedCampaign() {
+        CampaignResponse expectedResponse = new CampaignResponse();
+        expectedResponse.setId(1L);
+        expectedResponse.setName("Cached Campaign");
+
+        when(campaignCacheService.getFromCache(1L))
+                .thenReturn(expectedResponse);
+
+        CampaignResponse result = campaignService.getCampaign(1L);
+
+        assertEquals(expectedResponse, result);
+
+        verify(campaignRepository, never()).findById(anyLong());
+        verify(campaignCacheService, never()).saveToCache(anyLong(), any());
+    }
 
 }

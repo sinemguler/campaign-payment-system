@@ -20,13 +20,13 @@ import com.example.campaignpaymentsystem.repository.CustomerCampaignRepository;
 import com.example.campaignpaymentsystem.repository.CustomerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
+
 
 @Service
 @RequiredArgsConstructor
@@ -39,45 +39,20 @@ public class CustomerCampaignServiceImpl implements CustomerCampaignService{
     private final OutboxEventService outboxEventService;
 
     @Override
+    @Transactional
     public CustomerCampaignResponse joinCampaign(CustomerCampaignRequest customerCampaignRequest) {
-        Optional<Customer> customerOptional = customerRepository.findById(customerCampaignRequest.getCustomerId());
-        Optional<Campaign> campaignOptional = campaignRepository.findById(customerCampaignRequest.getCampaignId());
+        Customer customer = findCustomerOrThrow(customerCampaignRequest.getCustomerId());
+        Campaign campaign = findCampaignOrThrow(customerCampaignRequest.getCampaignId());
 
-        if(customerOptional.isEmpty()){
-            throw new CustomerNotFoundException("Customer not found");
-        }
-
-        if(campaignOptional.isEmpty()){
-            throw new CampaignNotFoundException("Campaign not found");
-        }
-
-        Customer customer = customerOptional.get();
-        Campaign campaign = campaignOptional.get();
-
-        if(campaign.getCampaignStatus() != CampaignStatus.ACTIVE){
-            throw new InvalidCustomerCampaignException("Campaign is not active");
-        }
+        validateCampaignIsActive(campaign);
 
         LocalDate today = LocalDate.now();
 
-        if(today.isBefore(campaign.getStartDate()) || today.isAfter(campaign.getEndDate())){
-            throw new InvalidCustomerCampaignException("Campaign is not available for participation");
-        }
+        validateCampaignDates(campaign, today);
 
-        int customerAge = Period.between(customer.getBirthDate(), LocalDate.now()).getYears();
+       validateCustomerAge(customer, campaign, today);
 
-        if(campaign.getMinAge() != null && customerAge < campaign.getMinAge()){
-            throw new InvalidCustomerCampaignException("Customer does not meet the minimum age requirement");
-        }
-
-        if(campaign.getMaxAge() != null && customerAge > campaign.getMaxAge()){
-            throw new InvalidCustomerCampaignException("Customer does not meet the maximum age requirement");
-        }
-
-        boolean alreadyJoined = customerCampaignRepository.existsByCustomerIdAndCampaignId(customer.getId(), campaign.getId());
-        if(alreadyJoined){
-            throw new InvalidCustomerCampaignException("Customer already joined this campaign");
-        }
+        validateCustomerHasNotJoined(customer, campaign);
 
         CustomerCampaign customerCampaign = new CustomerCampaign();
         customerCampaign.setCustomer(customer);
@@ -87,49 +62,82 @@ public class CustomerCampaignServiceImpl implements CustomerCampaignService{
 
         CustomerCampaign savedCustomerCampaign = customerCampaignRepository.save(customerCampaign);
 
-        CustomerJoinedCampaignEvent customerJoinedCampaignEvent = CustomerJoinedCampaignEvent.builder()
-                .customerCampaignId(savedCustomerCampaign.getId())
-                .customerId(customer.getId())
-                .campaignId(campaign.getId())
-                .joinedAt(savedCustomerCampaign.getJoinedAt()).build();
-
-        outboxEventService.saveEvent("CUSTOMER_CAMPAIGN", "CUSTOMER_CAMPAIGN_CREATED", KafkaTopics.CUSTOMER_JOINED_CAMPAIGN, savedCustomerCampaign.getId().toString(), customerJoinedCampaignEvent);
-
+        saveCustomerCampaignCreatedEventToOutbox(savedCustomerCampaign, customer, campaign);
         return customerCampaignMapper.toResponse(savedCustomerCampaign);
 
     }
 
     @Override
     public CustomerCampaignResponse getCustomerCampaign(Long id) {
-        Optional<CustomerCampaign> customerCampaignOptional = customerCampaignRepository.findById(id);
+        CustomerCampaign customerCampaign = findCustomerCampaignOrThrow(id);
 
-        if(customerCampaignOptional.isEmpty()){
-            throw new CustomerCampaignNotFoundException("Customer campaign not found");
-        }
-
-        CustomerCampaign customerCampaign = customerCampaignOptional.get();
         return customerCampaignMapper.toResponse(customerCampaign);
     }
 
     @Override
     public List<CustomerCampaignResponse> getAllCustomerCampaigns() {
         List<CustomerCampaign> customerCampaigns = customerCampaignRepository.findAll();
-        List<CustomerCampaignResponse> customerCampaignResponses = new ArrayList<>();
 
-        for(CustomerCampaign customerCampaign : customerCampaigns){
-            customerCampaignResponses.add(customerCampaignMapper.toResponse(customerCampaign));
-        }
-        return customerCampaignResponses;
+        return customerCampaignMapper.toResponseList(customerCampaigns);
     }
 
     @Override
     public void deleteCustomerCampaign(Long id) {
-        Optional<CustomerCampaign> customerCampaignOptional = customerCampaignRepository.findById(id);
-
-        if(customerCampaignOptional.isEmpty()){
-            throw new CustomerCampaignNotFoundException("Customer campaign not found");
-        }
+        findCustomerCampaignOrThrow(id);
 
         customerCampaignRepository.deleteById(id);
+    }
+
+    private Customer findCustomerOrThrow(Long id){
+        return customerRepository.findById(id).orElseThrow(() -> new CustomerNotFoundException("Customer not found"));
+    }
+
+    private Campaign findCampaignOrThrow(Long id){
+        return campaignRepository.findById(id).orElseThrow(() -> new CampaignNotFoundException("Campaign not found"));
+    }
+
+    private CustomerCampaign findCustomerCampaignOrThrow(Long id){
+        return customerCampaignRepository.findById(id).orElseThrow(() -> new CustomerCampaignNotFoundException("Customer campaign not found"));
+    }
+
+    private void validateCampaignIsActive(Campaign campaign){
+        if(campaign.getCampaignStatus() != CampaignStatus.ACTIVE){
+            throw new InvalidCustomerCampaignException("Campaign is not active");
+        }
+    }
+
+    private void validateCampaignDates(Campaign campaign, LocalDate today){
+        if(today.isBefore(campaign.getStartDate()) || today.isAfter(campaign.getEndDate())){
+            throw new InvalidCustomerCampaignException("Campaign is not available for participation");
+        }
+    }
+
+    private void validateCustomerAge(Customer customer, Campaign campaign, LocalDate today){
+        int customerAge = Period.between(customer.getBirthDate(), today).getYears();
+
+        if(campaign.getMinAge() != null && customerAge < campaign.getMinAge()){
+            throw new InvalidCustomerCampaignException("Customer does not meet the minimum age requirement");
+        }
+
+        if(campaign.getMaxAge() != null && customerAge > campaign.getMaxAge()){
+            throw new InvalidCustomerCampaignException("Customer does not meet the maximum age requirement");
+        }
+    }
+
+    private void validateCustomerHasNotJoined(Customer customer, Campaign campaign){
+        boolean alreadyJoined = customerCampaignRepository.existsByCustomerIdAndCampaignId(customer.getId(), campaign.getId());
+        if(alreadyJoined){
+            throw new InvalidCustomerCampaignException("Customer already joined this campaign");
+        }
+    }
+
+    private void saveCustomerCampaignCreatedEventToOutbox(CustomerCampaign customerCampaign, Customer customer, Campaign campaign){
+        CustomerJoinedCampaignEvent customerJoinedCampaignEvent = CustomerJoinedCampaignEvent.builder()
+                .customerCampaignId(customerCampaign.getId())
+                .customerId(customer.getId())
+                .campaignId(campaign.getId())
+                .joinedAt(customerCampaign.getJoinedAt()).build();
+
+        outboxEventService.saveEvent("CUSTOMER_CAMPAIGN", "CUSTOMER_JOINED_CAMPAIGN", KafkaTopics.CUSTOMER_JOINED_CAMPAIGN, customerCampaign.getId().toString(), customerJoinedCampaignEvent);
     }
 }

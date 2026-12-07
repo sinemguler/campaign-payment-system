@@ -14,6 +14,7 @@ public class OutboxEventService {
     private final OutboxEventRepository outboxEventRepository;
     private final ObjectMapper objectMapper;
 
+    @Transactional
     public void saveEvent(String aggregateType, String eventType, String topic, String messageKey, Object event){
 
             String payload = objectMapper.valueToTree(event).toString();
@@ -36,4 +37,20 @@ public class OutboxEventService {
         outboxEventRepository.save(outboxEvent);
     }
 
+    @Transactional
+    public void markAsFailed(Long id, String errorMessage) {
+        OutboxEvent outboxEvent = findOutboxEventByIdOrThrow(id);
+        outboxEvent.setStatus(OutboxStatus.FAILED);
+        outboxEvent.setLastError(errorMessage);
+    }
+
+    @Transactional
+    public void incrementRetryCount(Long id, int newRetryCount) {
+        OutboxEvent outboxEvent = findOutboxEventByIdOrThrow(id);
+        outboxEvent.setRetryCount(newRetryCount);
+    }
+
+    private OutboxEvent findOutboxEventByIdOrThrow(Long id){
+        return outboxEventRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Outbox event not found"));
+    }
 }

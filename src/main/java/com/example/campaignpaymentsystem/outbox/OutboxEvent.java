@@ -42,4 +42,11 @@ public class OutboxEvent {
     private LocalDateTime createdAt;
 
     private LocalDateTime publishedAt;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer retryCount = 0;
+
+    @Column(columnDefinition = "TEXT")
+    private String lastError;
 }

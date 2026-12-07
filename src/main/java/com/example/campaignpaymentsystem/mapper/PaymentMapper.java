@@ -4,6 +4,9 @@ import com.example.campaignpaymentsystem.dto.response.PaymentResponse;
 import com.example.campaignpaymentsystem.entity.Payment;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
+import java.util.List;
+
 @Component
 public class PaymentMapper {
     
@@ -18,6 +21,13 @@ public class PaymentMapper {
         paymentResponse.setUpdatedAt(payment.getUpdatedAt());
 
         return paymentResponse;
+    }
+
+    public List<PaymentResponse> toResponseList(List<Payment> payments){
+        if(payments == null || payments.isEmpty()){
+            return Collections.emptyList();
+        }
+        return payments.stream().map(this::toResponse).toList();
     }
     
 }

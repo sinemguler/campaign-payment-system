@@ -10,7 +10,6 @@ import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -65,6 +64,14 @@ public class OutboxPublisher {
                         outboxEvent.getId(),
                         exception
                 );
+
+                int currentRetry = outboxEvent.getRetryCount() == null ? 0 : outboxEvent.getRetryCount();
+                if(currentRetry >= 3){
+                    outboxEventService.markAsFailed(outboxEvent.getId(), exception.getMessage());
+                    log.warn("Outbox event marked as FAILED due to max retries. Event ID: {}", outboxEvent.getId());
+                }else {
+                    outboxEventService.incrementRetryCount(outboxEvent.getId(), currentRetry + 1);
+                }
             }
 
         }
@@ -76,8 +83,7 @@ public class OutboxPublisher {
             case "PAYMENT_CREATED" -> PaymentCreatedEvent.class;
             case "CUSTOMER_CREATED" -> CustomerCreatedEvent.class;
             case "CAMPAIGN_CREATED" -> CampaignCreatedEvent.class;
-            case "CUSTOMER_JOINED_CAMPAIGN" ->
-                    CustomerJoinedCampaignEvent.class;
+            case "CUSTOMER_JOINED_CAMPAIGN" -> CustomerJoinedCampaignEvent.class;
 
             default -> throw new IllegalArgumentException(
                     "Unknown event type: " + eventType
