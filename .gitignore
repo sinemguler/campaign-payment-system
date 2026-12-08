@@ -60,3 +60,7 @@ application.properties
 !.github/
 !.github/workflows/
 !.github/workflows/*.yml
+
+### Maven Wrapper ###
+!.mvn/wrapper/maven-wrapper.properties
+
