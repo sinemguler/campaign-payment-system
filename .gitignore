@@ -56,3 +56,7 @@ Dockerfile
 # Application configuration
 application.properties
 
+# Allow GitHub Actions workflows
+!.github/
+!.github/workflows/
+!.github/workflows/*.yml
