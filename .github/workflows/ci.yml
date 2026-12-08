@@ -64,12 +64,20 @@ jobs:
       SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/campaign-payment
       SPRING_DATASOURCE_USERNAME: ci_user
       SPRING_DATASOURCE_PASSWORD: ci_test_password
+      SPRING_DATASOURCE_DRIVER_CLASS_NAME: org.postgresql.Driver
       SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: localhost:9094
       ADMIN_USERNAME: ci_admin
       ADMIN_PASSWORD: ci_admin_test_password
       USER_USERNAME: ci_user
       USER_PASSWORD: ci_user_test_password
-      SPRING_KAFKA_BOOTSTRAP_SERVERS: localhost:9094
+      APP_SECURITY_ADMIN_USERNAME: ci_admin
+      APP_SECURITY_ADMIN_PASSWORD: ci_admin_test_password
+      APP_SECURITY_USER_USERNAME: ci_user
+      APP_SECURITY_USER_PASSWORD: ci_user_test_password
+      JAVA_TOOL_OPTIONS: >-
+        -Dspring.kafka.consumer.properties.spring.json.trusted.packages=com.example.campaignpaymentsystem.event
+        -Dspring.kafka.producer.properties.spring.json.write.dates.as.timestamps=false
 
     steps:
       - name: Checkout source code
