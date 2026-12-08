@@ -61,6 +61,9 @@ jobs:
       DB_URL: jdbc:postgresql://localhost:5432/campaign-payment
       DB_USERNAME: ci_user
       DB_PASSWORD: ci_test_password
+      SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/campaign-payment
+      SPRING_DATASOURCE_USERNAME: ci_user
+      SPRING_DATASOURCE_PASSWORD: ci_test_password
       SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
       ADMIN_USERNAME: ci_admin
       ADMIN_PASSWORD: ci_admin_test_password
