@@ -1,5 +1,13 @@
 # Campaign Payment System
 
+![CI](https://github.com/sinemguler/campaign-payment-system/actions/workflows/ci.yml/badge.svg)
+![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-6DB33F?logo=springboot&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)
+![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-231F20?logo=apachekafka&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+
 A Java 21 and Spring Boot backend application for managing customers, campaigns, campaign participation, and payment operations.
 
 The project focuses on reliable event-driven communication, data consistency, idempotent message processing, caching, and failure recovery.
