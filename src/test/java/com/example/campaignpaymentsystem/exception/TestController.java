@@ -2,6 +2,7 @@ package com.example.campaignpaymentsystem.exception;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -56,9 +57,15 @@ public class TestController {
         );
     }
 
+    @PostMapping("/test/unexpected-error")
+    public void unexpectedError() {
+        throw new RuntimeException("Database connection failed");
+    }
+
     static class TestRequest {
 
-        @NotBlank
+        @NotBlank(message = "Name must not be blank")
+        @Size(min = 3, message = "Name must contain at least 3 characters")
         private String name;
 
         public String getName() {

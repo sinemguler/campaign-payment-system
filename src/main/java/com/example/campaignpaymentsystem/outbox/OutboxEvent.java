@@ -49,4 +49,10 @@ public class OutboxEvent {
 
     @Column(columnDefinition = "TEXT")
     private String lastError;
+
+    @Column(name = "claimed_by", length = 100)
+    private String claimedBy;
+
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
 }

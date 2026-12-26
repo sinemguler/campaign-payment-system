@@ -59,7 +59,7 @@ public class PaymentControllerTest {
         mockMvc.perform(post("/api/payments")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.customerId").value(1))
                 .andExpect(jsonPath("$.amount").value(250.00))
@@ -234,7 +234,7 @@ public class PaymentControllerTest {
                 .deletePayment(1L);
 
         mockMvc.perform(delete("/api/payments/1"))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
 
         verify(paymentService)
                 .deletePayment(1L);

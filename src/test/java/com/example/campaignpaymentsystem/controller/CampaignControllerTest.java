@@ -54,7 +54,7 @@ public class CampaignControllerTest {
 
         mockMvc.perform(post("/api/campaigns").contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(campaignRequest)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Genç Müşteri Kampanyası"))
                 .andExpect(jsonPath("$.description").value("18-30 yaş arası müşterilere özel kampanya"))
@@ -201,7 +201,7 @@ public class CampaignControllerTest {
         doNothing().when(campaignService).deleteCampaign(1L);
 
         mockMvc.perform(delete("/api/campaigns/1"))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
 
         verify(campaignService).deleteCampaign(1L);
     }

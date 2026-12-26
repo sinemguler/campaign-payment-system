@@ -1,6 +1,5 @@
 package com.example.campaignpaymentsystem.outbox;
 
-
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
@@ -10,7 +9,8 @@ import com.example.campaignpaymentsystem.event.PaymentCreatedEvent;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.Optional;
+import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -65,61 +65,122 @@ public class OutboxEventServiceTest {
     }
 
     @Test
-    void markAsPublished_shouldUpdateOutboxEventSuccessfully() {
-        Long eventId = 1L;
+    void claimEvents_shouldClaimEventsSuccessfully() {
+        String instanceId = "instance-1";
+        int batchSize = 10;
+        long leaseSeconds = 120;
 
-        OutboxEvent outboxEvent = new OutboxEvent();
-        outboxEvent.setId(eventId);
-        outboxEvent.setStatus(OutboxStatus.PENDING);
+        OutboxEvent event = new OutboxEvent();
+        event.setStatus(OutboxStatus.PENDING);
 
-        when(outboxEventRepository.findById(eventId))
-                .thenReturn(Optional.of(outboxEvent));
+        when(outboxEventRepository.findEventsToClaim(
+                any(LocalDateTime.class),
+                eq(batchSize)
+        )).thenReturn(List.of(event));
 
-        outboxEventService.markAsPublished(eventId);
+        List<OutboxEvent> claimedEvents =
+                outboxEventService.claimEvents(
+                        instanceId,
+                        batchSize,
+                        leaseSeconds
+                );
 
-        assertEquals(OutboxStatus.PUBLISHED, outboxEvent.getStatus());
-        assertNotNull(outboxEvent.getPublishedAt());
+        assertEquals(1, claimedEvents.size());
+        assertEquals(OutboxStatus.PROCESSING, event.getStatus());
+        assertEquals(instanceId, event.getClaimedBy());
+        assertNotNull(event.getLockedUntil());
 
-        verify(outboxEventRepository).findById(eventId);
+        verify(outboxEventRepository).findEventsToClaim(
+                any(LocalDateTime.class),
+                eq(batchSize)
+        );
     }
 
     @Test
-    void markAsFailed_shouldUpdateOutboxEventSuccessfully() {
+    void markAsPublished_shouldReturnTrueWhenEventIsOwned() {
         Long eventId = 1L;
+        String instanceId = "instance-1";
+
+        when(outboxEventRepository.markAsPublishedIfOwned(
+                eq(eventId),
+                eq(instanceId),
+                any(LocalDateTime.class)
+        )).thenReturn(1);
+
+        boolean result =
+                outboxEventService.markAsPublished(eventId, instanceId);
+
+        assertTrue(result);
+
+        verify(outboxEventRepository).markAsPublishedIfOwned(
+                eq(eventId),
+                eq(instanceId),
+                any(LocalDateTime.class)
+        );
+    }
+
+    @Test
+    void markAsPublished_shouldReturnFalseWhenEventIsNotOwned() {
+        Long eventId = 1L;
+        String instanceId = "instance-1";
+
+        when(outboxEventRepository.markAsPublishedIfOwned(
+                eq(eventId),
+                eq(instanceId),
+                any(LocalDateTime.class)
+        )).thenReturn(0);
+
+        boolean result =
+                outboxEventService.markAsPublished(eventId, instanceId);
+
+        assertFalse(result);
+    }
+
+    @Test
+    void handlePublishFailure_shouldReturnTrueWhenEventIsOwned() {
+        Long eventId = 1L;
+        String instanceId = "instance-1";
         String errorMessage = "Kafka connection failed";
 
-        OutboxEvent outboxEvent = new OutboxEvent();
-        outboxEvent.setId(eventId);
-        outboxEvent.setStatus(OutboxStatus.PENDING);
+        when(outboxEventRepository.markAsFailedIfOwned(
+                eventId,
+                instanceId,
+                errorMessage
+        )).thenReturn(1);
 
-        when(outboxEventRepository.findById(eventId))
-                .thenReturn(Optional.of(outboxEvent));
+        boolean result = outboxEventService.handlePublishFailure(
+                eventId,
+                instanceId,
+                errorMessage
+        );
 
-        outboxEventService.markAsFailed(eventId, errorMessage);
+        assertTrue(result);
 
-        assertEquals(OutboxStatus.FAILED, outboxEvent.getStatus());
-        assertEquals(errorMessage, outboxEvent.getLastError());
-
-        verify(outboxEventRepository).findById(eventId);
+        verify(outboxEventRepository).markAsFailedIfOwned(
+                eventId,
+                instanceId,
+                errorMessage
+        );
     }
 
-
     @Test
-    void incrementRetryCount_shouldUpdateRetryCountSuccessfully() {
+    void handlePublishFailure_shouldReturnFalseWhenEventIsNotOwned() {
         Long eventId = 1L;
-        int newRetryCount = 2;
+        String instanceId = "instance-1";
+        String errorMessage = "Kafka connection failed";
 
-        OutboxEvent outboxEvent = new OutboxEvent();
-        outboxEvent.setId(eventId);
-        outboxEvent.setRetryCount(1);
+        when(outboxEventRepository.markAsFailedIfOwned(
+                eventId,
+                instanceId,
+                errorMessage
+        )).thenReturn(0);
 
-        when(outboxEventRepository.findById(eventId))
-                .thenReturn(Optional.of(outboxEvent));
+        boolean result = outboxEventService.handlePublishFailure(
+                eventId,
+                instanceId,
+                errorMessage
+        );
 
-        outboxEventService.incrementRetryCount(eventId, newRetryCount);
-
-        assertEquals(newRetryCount, outboxEvent.getRetryCount());
-
-        verify(outboxEventRepository).findById(eventId);
+        assertFalse(result);
     }
 }

@@ -56,6 +56,7 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @Transactional
     public CustomerResponse updateCustomer(Long id, CustomerRequest customerRequest) {
         Customer customer = findCustomerByIdOrThrow(id);
 
@@ -64,17 +65,18 @@ public class CustomerServiceImpl implements CustomerService {
 
         Customer updatedCustomer = customerRepository.save(customer);
 
-        customerCacheService.evictCache(id);
+        customerCacheService.evictCacheAfterCommit(id);
 
         return customerMapper.toResponse(updatedCustomer);
 
     }
 
     @Override
+    @Transactional
     public void deleteCustomer(Long id) {
         findCustomerByIdOrThrow(id);
         customerRepository.deleteById(id);
-        customerCacheService.evictCache(id);
+        customerCacheService.evictCacheAfterCommit(id);
     }
 
     @Override

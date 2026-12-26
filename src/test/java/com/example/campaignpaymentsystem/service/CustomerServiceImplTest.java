@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,13 +43,13 @@ public class CustomerServiceImplTest {
     private OutboxEventService outboxEventService;
 
     @Test
-    void createCustomer_shouldCreateCustomerSuccessfully(){
+    void createCustomer_shouldCreateCustomerSuccessfully() {
         //Arange
         CustomerRequest customerRequest = new CustomerRequest();
         customerRequest.setName("Test User");
         customerRequest.setEmail("test@example.com");
         customerRequest.setPhone("5551112233");
-        customerRequest.setBirthDate(LocalDate.of(1995,5,10));
+        customerRequest.setBirthDate(LocalDate.of(1995, 5, 10));
 
         Customer mappedCustomer = new Customer();
         mappedCustomer.setName("Test User");
@@ -94,7 +95,7 @@ public class CustomerServiceImplTest {
     }
 
     @Test
-    void getCustomer_shouldReturnCustomerSuccessfully(){
+    void getCustomer_shouldReturnCustomerSuccessfully() {
         //Arange
         Customer customer = new Customer();
         customer.setId(1L);
@@ -126,7 +127,7 @@ public class CustomerServiceImplTest {
     }
 
     @Test
-    void getCustomer_shouldThrowExceptionWhenCustomerNotFound(){
+    void getCustomer_shouldThrowExceptionWhenCustomerNotFound() {
         when(customerCacheService.getFromCache(999L)).thenReturn(null);
         when(customerRepository.findById(999L)).thenReturn(Optional.empty());
 
@@ -140,12 +141,12 @@ public class CustomerServiceImplTest {
     }
 
     @Test
-    void updateCustomer_shouldUpdateCustomerSuccessfully(){
+    void updateCustomer_shouldUpdateCustomerSuccessfully() {
         CustomerRequest customerRequest = new CustomerRequest();
         customerRequest.setName("Updated User");
         customerRequest.setEmail("updated@example.com");
         customerRequest.setPhone("5559998877");
-        customerRequest.setBirthDate(LocalDate.of(1995,5,10));
+        customerRequest.setBirthDate(LocalDate.of(1995, 5, 10));
 
         Customer customer = new Customer();
         customer.setId(1L);
@@ -172,17 +173,17 @@ public class CustomerServiceImplTest {
         verify(customerRepository).findById(1L);
         verify(customerRepository).save(customer);
         verify(customerMapper).toResponse(customer);
-        verify(customerCacheService).evictCache(1L);
+        verify(customerCacheService).evictCacheAfterCommit(1L);
         verify(customerMapper).updateEntity(customer, customerRequest);
     }
 
     @Test
-    void updateCustomer_shouldThrowExceptionWhenCustomerNotFound(){
+    void updateCustomer_shouldThrowExceptionWhenCustomerNotFound() {
         CustomerRequest customerRequest = new CustomerRequest();
         customerRequest.setName("Updated User");
         customerRequest.setEmail("updated@example.com");
         customerRequest.setPhone("5559998877");
-        customerRequest.setBirthDate(LocalDate.of(1995,5,10));
+        customerRequest.setBirthDate(LocalDate.of(1995, 5, 10));
 
         when(customerRepository.findById(999L)).thenReturn(Optional.empty());
         assertThrows(CustomerNotFoundException.class, () -> customerService.updateCustomer(999L, customerRequest));
@@ -191,7 +192,7 @@ public class CustomerServiceImplTest {
     }
 
     @Test
-    void deleteCustomer_shouldDeleteCustomerSuccessfully(){
+    void deleteCustomer_shouldDeleteCustomerSuccessfully() {
         Customer customer = new Customer();
         customer.setId(1L);
 
@@ -201,18 +202,18 @@ public class CustomerServiceImplTest {
 
         verify(customerRepository).findById(1L);
         verify(customerRepository).deleteById(1L);
-        verify(customerCacheService).evictCache(1L);
+        verify(customerCacheService).evictCacheAfterCommit(1L);
     }
 
     @Test
-    void deleteCustomer_shouldThrowExceptionWhenCustomerNotFound(){
+    void deleteCustomer_shouldThrowExceptionWhenCustomerNotFound() {
         when(customerRepository.findById(999L)).thenReturn(Optional.empty());
         assertThrows(CustomerNotFoundException.class, () -> customerService.deleteCustomer(999L));
         verify(customerRepository).findById(999L);
     }
 
     @Test
-    void getAllCustomers_shouldReturnAllCustomersSuccessfully(){
+    void getAllCustomers_shouldReturnAllCustomersSuccessfully() {
         Customer customer = new Customer();
         customer.setId(1L);
         customer.setName("Test User");
@@ -238,5 +239,25 @@ public class CustomerServiceImplTest {
 
         verify(customerRepository).findAll();
         verify(customerMapper).toResponseList(customerList);
+    }
+
+    @Test
+    void getCustomer_shouldReturnCachedCustomer() {
+        CustomerResponse expectedResponse = new CustomerResponse();
+        expectedResponse.setId(1L);
+        expectedResponse.setName("Cached User");
+        expectedResponse.setEmail("cached@example.com");
+
+        when(customerCacheService.getFromCache(1L))
+                .thenReturn(expectedResponse);
+
+        CustomerResponse result = customerService.getCustomer(1L);
+
+        assertEquals(expectedResponse, result);
+
+        verify(customerCacheService).getFromCache(1L);
+        verify(customerRepository, never()).findById(anyLong());
+        verify(customerMapper, never()).toResponse(any(Customer.class));
+        verify(customerCacheService, never()).saveToCache(anyLong(), any());
     }
 }

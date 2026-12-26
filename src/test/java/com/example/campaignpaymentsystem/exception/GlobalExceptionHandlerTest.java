@@ -7,7 +7,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
-
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,7 +59,11 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("Validation failed"))
-                .andExpect(jsonPath("$.errors.name").exists())
+                .andExpect(jsonPath("$.errors.name.length()").value(2))
+                .andExpect(jsonPath("$.errors.name", org.hamcrest.Matchers.containsInAnyOrder(
+                        "Name must not be blank",
+                        "Name must contain at least 3 characters"
+                )))
                 .andExpect(jsonPath("$.timestamp").exists());
     }
 
@@ -95,5 +98,15 @@ public class GlobalExceptionHandlerTest {
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.status").value(502))
                 .andExpect(jsonPath("$.message").value("DLT replay failed"));
+    }
+
+    @Test
+    void handleUnexpectedException_shouldReturn500() throws Exception {
+        mockMvc.perform(post("/test/unexpected-error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.message")
+                        .value("An unexpected error occurred"))
+                .andExpect(jsonPath("$.timestamp").exists());
     }
 }

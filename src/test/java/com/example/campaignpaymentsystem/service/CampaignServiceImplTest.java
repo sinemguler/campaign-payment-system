@@ -212,7 +212,7 @@ public class CampaignServiceImplTest {
         verify(campaignRepository).findById(1L);
         verify(campaignRepository).save(campaign);
         verify(campaignMapper).toResponse(campaign);
-        verify(campaignCacheService).evictCache(1L);
+        verify(campaignCacheService).evictCacheAfterCommit(1L);
     }
 
     @Test
@@ -264,7 +264,7 @@ public class CampaignServiceImplTest {
 
         verify(campaignRepository).findById(1L);
         verify(campaignRepository).deleteById(1L);
-        verify(campaignCacheService).evictCache(1L);
+        verify(campaignCacheService).evictCacheAfterCommit(1L);
     }
 
     @Test
@@ -289,6 +289,68 @@ public class CampaignServiceImplTest {
 
         verify(campaignRepository, never()).findById(anyLong());
         verify(campaignCacheService, never()).saveToCache(anyLong(), any());
+    }
+
+    @Test
+    void createCampaign_shouldAllowCampaignWhenMinimumAgeIsNotSpecified() {
+        CampaignRequest campaignRequest = new CampaignRequest();
+        campaignRequest.setStartDate(LocalDate.of(2026, 10, 1));
+        campaignRequest.setEndDate(LocalDate.of(2026, 10, 30));
+        campaignRequest.setMinAge(null);
+        campaignRequest.setMaxAge(25);
+
+        Campaign campaign = new Campaign();
+        campaign.setId(1L);
+
+        CampaignResponse expectedResponse = new CampaignResponse();
+
+        when(campaignMapper.toEntity(campaignRequest)).thenReturn(campaign);
+        when(campaignRepository.save(any(Campaign.class))).thenReturn(campaign);
+        when(campaignMapper.toResponse(campaign)).thenReturn(expectedResponse);
+
+        CampaignResponse result = campaignService.createCampaign(campaignRequest);
+
+        assertEquals(expectedResponse, result);
+
+        verify(campaignRepository).save(any(Campaign.class));
+        verify(outboxEventService, times(1)).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CampaignCreatedEvent.class)
+        );
+    }
+
+    @Test
+    void createCampaign_shouldAllowCampaignWhenMaximumAgeIsNotSpecified() {
+        CampaignRequest campaignRequest = new CampaignRequest();
+        campaignRequest.setStartDate(LocalDate.of(2026, 10, 1));
+        campaignRequest.setEndDate(LocalDate.of(2026, 10, 30));
+        campaignRequest.setMinAge(18);
+        campaignRequest.setMaxAge(null);
+
+        Campaign campaign = new Campaign();
+        campaign.setId(1L);
+
+        CampaignResponse expectedResponse = new CampaignResponse();
+
+        when(campaignMapper.toEntity(campaignRequest)).thenReturn(campaign);
+        when(campaignRepository.save(any(Campaign.class))).thenReturn(campaign);
+        when(campaignMapper.toResponse(campaign)).thenReturn(expectedResponse);
+
+        CampaignResponse result = campaignService.createCampaign(campaignRequest);
+
+        assertEquals(expectedResponse, result);
+
+        verify(campaignRepository).save(any(Campaign.class));
+        verify(outboxEventService, times(1)).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CampaignCreatedEvent.class)
+        );
     }
 
 }

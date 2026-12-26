@@ -1,6 +1,9 @@
 
 package com.example.campaignpaymentsystem.outbox;
 
+import com.example.campaignpaymentsystem.event.CampaignCreatedEvent;
+import com.example.campaignpaymentsystem.event.CustomerCreatedEvent;
+import com.example.campaignpaymentsystem.event.CustomerJoinedCampaignEvent;
 import com.example.campaignpaymentsystem.event.PaymentCreatedEvent;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.Header;
@@ -18,6 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -25,9 +29,6 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class OutboxPublisherTest {
-
-    @Mock
-    private OutboxEventRepository outboxEventRepository;
 
     @Mock
     private OutboxEventService outboxEventService;
@@ -43,7 +44,7 @@ class OutboxPublisherTest {
 
 
     @Test
-    void publishPendingEvents_shouldPublishEventSuccessfully(){
+    void publishPendingEvents_shouldPublishEventSuccessfully() {
         Long eventId = 1L;
         String payload = "{\"paymentId\":1}";
 
@@ -56,7 +57,7 @@ class OutboxPublisherTest {
 
         PaymentCreatedEvent event = new PaymentCreatedEvent();
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(outboxEvent));
 
         when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
@@ -90,13 +91,13 @@ class OutboxPublisherTest {
                 new String(header.value(), StandardCharsets.UTF_8)
         );
 
-        verify(outboxEventService).markAsPublished(eventId);
+        verify(outboxEventService).markAsPublished(eq(eventId), anyString());
 
-        verify(outboxEventService, never())
-                .incrementRetryCount(anyLong(), anyInt());
-
-        verify(outboxEventService, never())
-                .markAsFailed(anyLong(), anyString());
+        verify(outboxEventService, never()).handlePublishFailure(
+                anyLong(),
+                anyString(),
+                anyString()
+        );
     }
 
 
@@ -114,7 +115,7 @@ class OutboxPublisherTest {
 
         PaymentCreatedEvent event = new PaymentCreatedEvent();
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(outboxEvent));
 
         when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
@@ -130,13 +131,14 @@ class OutboxPublisherTest {
 
         outboxPublisher.publishPendingEvents();
 
-        verify(outboxEventService).incrementRetryCount(eventId, 1);
+        verify(outboxEventService).handlePublishFailure(
+                eq(eventId),
+                anyString(),
+                contains("Kafka connection failed")
+        );
 
         verify(outboxEventService, never())
-                .markAsPublished(eventId);
-
-        verify(outboxEventService, never())
-                .markAsFailed(anyLong(), anyString());
+                .markAsPublished(anyLong(), anyString());
     }
 
 
@@ -149,12 +151,12 @@ class OutboxPublisherTest {
                 eventId,
                 "PAYMENT_CREATED",
                 payload,
-                3
+                2
         );
 
         PaymentCreatedEvent event = new PaymentCreatedEvent();
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(outboxEvent));
 
         when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
@@ -170,16 +172,14 @@ class OutboxPublisherTest {
 
         outboxPublisher.publishPendingEvents();
 
-        verify(outboxEventService).markAsFailed(
+        verify(outboxEventService).handlePublishFailure(
                 eq(eventId),
+                anyString(),
                 contains("Kafka connection failed")
         );
 
         verify(outboxEventService, never())
-                .incrementRetryCount(anyLong(), anyInt());
-
-        verify(outboxEventService, never())
-                .markAsPublished(eventId);
+                .markAsPublished(anyLong(), anyString());
     }
 
 
@@ -194,18 +194,19 @@ class OutboxPublisherTest {
                 0
         );
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(outboxEvent));
 
         outboxPublisher.publishPendingEvents();
 
-        verify(outboxEventService).incrementRetryCount(eventId, 1);
 
-        verifyNoInteractions(objectMapper);
-        verifyNoInteractions(kafkaTemplate);
-
+        verify(outboxEventService).handlePublishFailure(
+                eq(eventId),
+                anyString(),
+                contains("Unknown event type")
+        );
         verify(outboxEventService, never())
-                .markAsPublished(eventId);
+                .markAsPublished(anyLong(), anyString());
     }
 
 
@@ -223,7 +224,7 @@ class OutboxPublisherTest {
 
         PaymentCreatedEvent event = new PaymentCreatedEvent();
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(outboxEvent));
 
         when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
@@ -239,12 +240,16 @@ class OutboxPublisherTest {
 
         outboxPublisher.publishPendingEvents();
 
-        verify(outboxEventService).incrementRetryCount(eventId, 1);
+        verify(outboxEventService).handlePublishFailure(
+                eq(eventId),
+                anyString(),
+                contains("Kafka connection failed")
+        );
     }
 
 
     @Test
-    void publishPendingEvents_shouldStopWhenInterrupted()  {
+    void publishPendingEvents_shouldStopWhenInterrupted() {
         Long firstEventId = 1L;
         Long secondEventId = 2L;
         String payload = "{\"paymentId\":1}";
@@ -265,7 +270,7 @@ class OutboxPublisherTest {
 
         PaymentCreatedEvent event = new PaymentCreatedEvent();
 
-        when(outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING))
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
                 .thenReturn(List.of(firstEvent, secondEvent));
 
         when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
@@ -291,17 +296,163 @@ class OutboxPublisherTest {
                 .send(ArgumentMatchers.<ProducerRecord<String, Object>>any());
 
         verify(outboxEventService, never())
-                .markAsPublished(anyLong());
-
+                .markAsPublished(anyLong(), anyString());
         verify(outboxEventService, never())
-                .incrementRetryCount(anyLong(), anyInt());
-
-        verify(outboxEventService, never())
-                .markAsFailed(anyLong(), anyString());
+                .handlePublishFailure(anyLong(), anyString(), anyString());
 
         boolean interruptStatus = Thread.interrupted();
         assertTrue(interruptStatus);
     }
+
+    @Test
+    void publishPendingEvents_shouldLogSuccessWhenEventIsMarkedAsPublished() {
+        Long eventId = 1L;
+        String payload = "{\"paymentId\":1}";
+
+        OutboxEvent outboxEvent = createOutboxEvent(
+                eventId, "PAYMENT_CREATED", payload, 0
+        );
+
+        PaymentCreatedEvent event = new PaymentCreatedEvent();
+
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
+                .thenReturn(List.of(outboxEvent));
+
+        when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
+                .thenReturn(event);
+
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, Object>>any()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        when(outboxEventService.markAsPublished(eq(eventId), anyString()))
+                .thenReturn(true);
+
+        outboxPublisher.publishPendingEvents();
+        verify(outboxEventService).markAsPublished(eq(eventId), anyString());
+    }
+
+    @Test
+    void publishPendingEvents_shouldLogErrorWhenFailureIsHandled() {
+        Long eventId = 1L;
+        String payload = "{\"paymentId\":1}";
+
+        OutboxEvent outboxEvent = createOutboxEvent(
+                eventId, "PAYMENT_CREATED", payload, 0
+        );
+
+        PaymentCreatedEvent event = new PaymentCreatedEvent();
+
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
+                .thenReturn(List.of(outboxEvent));
+
+        when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
+                .thenReturn(event);
+
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, Object>>any()))
+                .thenReturn(CompletableFuture.failedFuture(
+                        new RuntimeException("Kafka connection failed")
+                ));
+
+        when(outboxEventService.handlePublishFailure(
+                eq(eventId), anyString(), contains("Kafka connection failed")
+        )).thenReturn(true);
+
+        outboxPublisher.publishPendingEvents();
+
+        verify(outboxEventService).handlePublishFailure(
+                eq(eventId), anyString(), contains("Kafka connection failed")
+        );
+    }
+
+    @Test
+    void publishPendingEvents_shouldUseExceptionClassNameWhenErrorMessageIsNull() throws Exception {
+        Long eventId = 1L;
+        String payload = "{\"paymentId\":1}";
+
+        OutboxEvent outboxEvent = createOutboxEvent(
+                eventId, "PAYMENT_CREATED", payload, 0
+        );
+
+        PaymentCreatedEvent event = new PaymentCreatedEvent();
+
+        @SuppressWarnings("unchecked")
+        CompletableFuture<SendResult<String, Object>> future =
+                mock(CompletableFuture.class);
+
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
+                .thenReturn(List.of(outboxEvent));
+
+        when(objectMapper.readValue(payload, PaymentCreatedEvent.class))
+                .thenReturn(event);
+
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, Object>>any()))
+                .thenReturn(future);
+
+        when(future.get())
+                .thenThrow(new ExecutionException(null, null));
+
+        when(outboxEventService.handlePublishFailure(
+                eq(eventId), anyString(), eq("ExecutionException")
+        )).thenReturn(true);
+
+        outboxPublisher.publishPendingEvents();
+    }
+
+    @Test
+    void publishPendingEvents_shouldResolveAllSupportedEventTypes(){
+        String customerPayload = "{\"customerId\":1}";
+        String campaignPayload = "{\"campaignId\":1}";
+        String customerCampaignPayload = "{\"customerId\":1}";
+
+        OutboxEvent customerEvent = createOutboxEvent(
+                2L, "CUSTOMER_CREATED", customerPayload, 0
+        );
+
+        OutboxEvent campaignEvent = createOutboxEvent(
+                3L, "CAMPAIGN_CREATED", campaignPayload, 0
+        );
+
+        OutboxEvent customerCampaignEvent = createOutboxEvent(
+                4L, "CUSTOMER_JOINED_CAMPAIGN", customerCampaignPayload, 0
+        );
+
+        CustomerCreatedEvent customerCreatedEvent = new CustomerCreatedEvent();
+        CampaignCreatedEvent campaignCreatedEvent = new CampaignCreatedEvent();
+        CustomerJoinedCampaignEvent joinedCampaignEvent =
+                new CustomerJoinedCampaignEvent();
+
+        when(outboxEventService.claimEvents(anyString(), eq(10), eq(120L)))
+                .thenReturn(List.of(
+                        customerEvent,
+                        campaignEvent,
+                        customerCampaignEvent
+                ));
+
+        when(objectMapper.readValue(customerPayload, CustomerCreatedEvent.class))
+                .thenReturn(customerCreatedEvent);
+
+        when(objectMapper.readValue(campaignPayload, CampaignCreatedEvent.class))
+                .thenReturn(campaignCreatedEvent);
+
+        when(objectMapper.readValue(
+                customerCampaignPayload, CustomerJoinedCampaignEvent.class
+        )).thenReturn(joinedCampaignEvent);
+
+        when(kafkaTemplate.send(ArgumentMatchers.<ProducerRecord<String, Object>>any()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        outboxPublisher.publishPendingEvents();
+
+        verify(objectMapper).readValue(customerPayload, CustomerCreatedEvent.class);
+        verify(objectMapper).readValue(campaignPayload, CampaignCreatedEvent.class);
+        verify(objectMapper).readValue(
+                customerCampaignPayload, CustomerJoinedCampaignEvent.class
+        );
+
+        verify(kafkaTemplate, times(3))
+                .send(ArgumentMatchers.<ProducerRecord<String, Object>>any());
+    }
+
 
 
     private OutboxEvent createOutboxEvent(

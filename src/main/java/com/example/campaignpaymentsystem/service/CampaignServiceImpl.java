@@ -71,7 +71,7 @@ public class CampaignServiceImpl implements CampaignService {
 
         Campaign updatedCampaign = campaignRepository.save(campaign);
 
-        campaignCacheService.evictCache(id);
+        campaignCacheService.evictCacheAfterCommit(id);
 
         return campaignMapper.toResponse(updatedCampaign);
     }
@@ -83,7 +83,7 @@ public class CampaignServiceImpl implements CampaignService {
 
         campaignRepository.deleteById(id);
 
-        campaignCacheService.evictCache(id);
+        campaignCacheService.evictCacheAfterCommit(id);
     }
 
     @Override

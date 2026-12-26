@@ -8,6 +8,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
@@ -133,5 +135,35 @@ public class CampaignCacheServiceTest {
                 campaignCacheService.evictCache(1L));
 
         verify(redisTemplate).delete("campaign:1");
+    }
+
+    @Test
+    void evictCacheAfterCommit_shouldEvictCacheImmediatelyWhenTransactionIsNotActive() {
+        Long id = 1L;
+
+        campaignCacheService.evictCacheAfterCommit(id);
+
+        verify(redisTemplate).delete("campaign:1");
+    }
+
+    @Test
+    void evictCacheAfterCommit_shouldEvictCacheAfterTransactionCommit() {
+        Long id = 1L;
+
+        TransactionSynchronizationManager.initSynchronization();
+
+        try {
+            campaignCacheService.evictCacheAfterCommit(id);
+
+            verify(redisTemplate, never()).delete("campaign:1");
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(TransactionSynchronization::afterCommit);
+
+            verify(redisTemplate).delete("campaign:1");
+
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

@@ -2,7 +2,6 @@ package com.example.campaignpaymentsystem.controller;
 
 import com.example.campaignpaymentsystem.dto.request.CustomerCampaignRequest;
 import com.example.campaignpaymentsystem.dto.response.CustomerCampaignResponse;
-import com.example.campaignpaymentsystem.entity.CustomerCampaign;
 import com.example.campaignpaymentsystem.enums.CustomerCampaignStatus;
 import com.example.campaignpaymentsystem.exception.CustomerCampaignNotFoundException;
 import com.example.campaignpaymentsystem.exception.InvalidCustomerCampaignException;
@@ -54,7 +53,7 @@ public class CustomerCampaignControllerTest {
         mockMvc.perform(post("/api/customer-campaigns")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.customerId").value(1))
                 .andExpect(jsonPath("$.campaignId").value(1))
@@ -150,7 +149,7 @@ public class CustomerCampaignControllerTest {
                 .deleteCustomerCampaign(1L);
 
         mockMvc.perform(delete("/api/customer-campaigns/1"))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
 
         verify(customerCampaignService)
                 .deleteCustomerCampaign(1L);

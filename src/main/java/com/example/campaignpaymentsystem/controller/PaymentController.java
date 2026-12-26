@@ -5,6 +5,8 @@ import com.example.campaignpaymentsystem.dto.response.PaymentResponse;
 import com.example.campaignpaymentsystem.service.PaymentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,8 +19,10 @@ public class PaymentController {
     private final PaymentService paymentService;
 
     @PostMapping
-    public PaymentResponse createPayment(@Valid @RequestBody PaymentRequest paymentRequest){
-        return paymentService.createPayment(paymentRequest);
+    public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentRequest paymentRequest){
+        PaymentResponse response = paymentService.createPayment(paymentRequest);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @GetMapping("/{id}")
@@ -32,8 +36,10 @@ public class PaymentController {
     }
 
     @DeleteMapping("/{id}")
-    public void deletePayment(@PathVariable Long id){
+    public ResponseEntity<Void> deletePayment(@PathVariable Long id){
         paymentService.deletePayment(id);
+
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

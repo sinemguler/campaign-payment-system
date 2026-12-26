@@ -5,6 +5,8 @@ import com.example.campaignpaymentsystem.dto.response.CustomerResponse;
 import com.example.campaignpaymentsystem.service.CustomerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,8 +19,10 @@ public class CustomerController {
     private final CustomerService customerService;
 
     @PostMapping
-    public CustomerResponse createCustomer(@Valid @RequestBody CustomerRequest customerRequest){
-        return customerService.createCustomer(customerRequest);
+    public ResponseEntity<CustomerResponse> createCustomer(@Valid @RequestBody CustomerRequest customerRequest){
+        CustomerResponse customerResponse = customerService.createCustomer(customerRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(customerResponse);
+
     }
 
     @GetMapping("/{id}")
@@ -32,8 +36,9 @@ public class CustomerController {
     }
 
     @DeleteMapping("/{id}")
-    public void deleteCustomer(@PathVariable Long id){
+    public ResponseEntity<Void> deleteCustomer(@PathVariable Long id){
         customerService.deleteCustomer(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

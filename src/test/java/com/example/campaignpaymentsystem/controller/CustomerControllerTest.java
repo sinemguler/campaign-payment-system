@@ -54,7 +54,7 @@ public class CustomerControllerTest {
         mockMvc.perform(post("/api/customers")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(customerRequest)))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(1))
                 .andExpect(jsonPath("$.name").value("Test User"))
                 .andExpect(jsonPath("$.email").value("test@example.com"))
@@ -223,7 +223,7 @@ public class CustomerControllerTest {
         doNothing().when(customerService).deleteCustomer(1L);
 
         mockMvc.perform(delete("/api/customers/1"))
-                .andExpect(status().isOk());
+                .andExpect(status().isNoContent());
 
         verify(customerService).deleteCustomer(1L);
     }

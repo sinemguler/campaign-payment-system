@@ -57,6 +57,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
     public PaymentResponse updatePayment(Long id, PaymentRequest paymentRequest) {
         Payment payment = findPaymentByIdOrThrow(id);
         Customer customer = findCustomerByIdOrThrow(paymentRequest.getCustomerId());
@@ -71,6 +72,7 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
+    @Transactional
     public void deletePayment(Long id) {
         findPaymentByIdOrThrow(id);
 

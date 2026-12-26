@@ -5,6 +5,8 @@ import com.example.campaignpaymentsystem.dto.response.CampaignResponse;
 import com.example.campaignpaymentsystem.service.CampaignService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,8 +19,9 @@ public class CampaignController {
     private final CampaignService campaignService;
 
     @PostMapping
-    public CampaignResponse createCampaign(@Valid @RequestBody CampaignRequest campaignRequest){
-        return campaignService.createCampaign(campaignRequest);
+    public ResponseEntity<CampaignResponse> createCampaign(@Valid @RequestBody CampaignRequest campaignRequest){
+        CampaignResponse campaignResponse =  campaignService.createCampaign(campaignRequest);
+        return ResponseEntity.status(HttpStatus.CREATED).body(campaignResponse);
     }
 
     @GetMapping("/{id}")
@@ -32,8 +35,9 @@ public class CampaignController {
     }
 
     @DeleteMapping("/{id}")
-    public void deleteCampaign(@PathVariable Long id){
+    public ResponseEntity<Void> deleteCampaign(@PathVariable Long id){
         campaignService.deleteCampaign(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping

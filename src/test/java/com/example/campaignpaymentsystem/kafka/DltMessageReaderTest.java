@@ -43,7 +43,7 @@ class DltMessageReaderTest {
 
         ConsumerRecord<String, Object> expectedRecord =
                 new ConsumerRecord<>(topic, partition, offset, "key", "value");
-
+        @SuppressWarnings("deprecation")
         ConsumerRecords<String, Object> records =
                 new ConsumerRecords<>(
                         Map.of(topicPartition, List.of(expectedRecord))
@@ -78,6 +78,7 @@ class DltMessageReaderTest {
         ConsumerRecord<String, Object> nextRecord =
                 new ConsumerRecord<>(topic, partition, 11L, "key", "value");
 
+        @SuppressWarnings("deprecation")
         ConsumerRecords<String, Object> records =
                 new ConsumerRecords<>(
                         Map.of(topicPartition, List.of(nextRecord))
@@ -95,5 +96,35 @@ class DltMessageReaderTest {
         );
 
         verify(consumer).seek(topicPartition, requestedOffset);
+    }
+
+    @Test
+    void shouldThrowExceptionWhenMessageIsNotFoundBeforeDeadline() {
+
+        String topic = "payment-created-topic-dlt";
+        int partition = 0;
+        long offset = 10L;
+
+        TopicPartition topicPartition = new TopicPartition(topic, partition);
+
+        ConsumerRecords<String, Object> emptyRecords = ConsumerRecords.empty();
+
+        when(consumerFactory.createConsumer("dlt-replay-reader"))
+                .thenReturn(consumer);
+
+        when(consumer.poll(any()))
+                .thenReturn(emptyRecords);
+
+        DltMessageNotFoundException exception = assertThrows(
+                DltMessageNotFoundException.class,
+                () -> dltMessageReader.read(topic, partition, offset)
+        );
+
+        verify(consumer).assign(List.of(topicPartition));
+        verify(consumer).seek(topicPartition, offset);
+
+        assertTrue(exception.getMessage().contains(topic));
+        assertTrue(exception.getMessage().contains("Partition: " + partition));
+        assertTrue(exception.getMessage().contains("Offset: " + offset));
     }
 }

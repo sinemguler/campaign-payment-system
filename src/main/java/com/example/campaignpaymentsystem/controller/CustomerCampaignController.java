@@ -5,6 +5,8 @@ import com.example.campaignpaymentsystem.dto.response.CustomerCampaignResponse;
 import com.example.campaignpaymentsystem.service.CustomerCampaignService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,8 +19,9 @@ public class CustomerCampaignController {
     private final CustomerCampaignService customerCampaignService;
 
     @PostMapping
-    public CustomerCampaignResponse joinCampaign(@Valid @RequestBody CustomerCampaignRequest customerCampaignRequest){
-        return customerCampaignService.joinCampaign(customerCampaignRequest);
+    public ResponseEntity<CustomerCampaignResponse> joinCampaign(@Valid @RequestBody CustomerCampaignRequest customerCampaignRequest){
+        CustomerCampaignResponse customerCampaignResponse =  customerCampaignService.joinCampaign(customerCampaignRequest);
+    return ResponseEntity.status(HttpStatus.CREATED).body(customerCampaignResponse);
     }
 
     @GetMapping("/{id}")
@@ -32,7 +35,8 @@ public class CustomerCampaignController {
     }
 
     @DeleteMapping("/{id}")
-    public void deleteCustomerCampaign(@PathVariable Long id){
+    public ResponseEntity<Void> deleteCustomerCampaign(@PathVariable Long id){
         customerCampaignService.deleteCustomerCampaign(id);
+        return ResponseEntity.noContent().build();
     }
 }

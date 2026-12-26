@@ -13,23 +13,26 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class OutboxPublisher {
-
-    private final OutboxEventRepository outboxEventRepository;
     private final OutboxEventService outboxEventService;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final ObjectMapper objectMapper;
 
+    private static final int BATCH_SIZE = 10;
+    private static final long LEASE_SECONDS = 120;
+    private final String instanceId = UUID.randomUUID().toString();
+
     @Scheduled(fixedDelay = 5000)
     public void publishPendingEvents() {
 
-        var pendingEvents = outboxEventRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
+        var claimedEvents = outboxEventService.claimEvents(instanceId, BATCH_SIZE, LEASE_SECONDS);
 
-        for (OutboxEvent outboxEvent : pendingEvents) {
+        for (OutboxEvent outboxEvent : claimedEvents) {
             try {
                 Class<?> eventClass = resolveEventClass(
                         outboxEvent.getEventType()
@@ -46,36 +49,32 @@ public class OutboxPublisher {
 
                 kafkaTemplate.send(record).get();
 
-                outboxEventService.markAsPublished(outboxEvent.getId());
+                boolean published = outboxEventService.markAsPublished(outboxEvent.getId(), instanceId);
 
-                log.info(
-                        "Outbox event published. Event ID: {}, Topic: {}",
-                        outboxEvent.getId(),
-                        outboxEvent.getTopic()
-                );
+                if (published) {
+                    log.info("Outbox event published. id={}", outboxEvent.getId());
+                } else {
+                    log.warn("Outbox event could not be marked as published because ownership was lost. id={}", outboxEvent.getId());
+                }
+
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 log.error("Outbox publishing was interrupted.", exception);
                 return;
 
             } catch (Exception exception) {
-                log.error(
-                        "Failed to publish outbox event. Event ID: {}",
-                        outboxEvent.getId(),
-                        exception
-                );
-
-                int currentRetry = outboxEvent.getRetryCount() == null ? 0 : outboxEvent.getRetryCount();
-                if(currentRetry >= 3){
-                    outboxEventService.markAsFailed(outboxEvent.getId(), exception.getMessage());
-                    log.warn("Outbox event marked as FAILED due to max retries. Event ID: {}", outboxEvent.getId());
-                }else {
-                    outboxEventService.incrementRetryCount(outboxEvent.getId(), currentRetry + 1);
+                String errorMessage = exception.getMessage() == null ? exception.getClass().getSimpleName() : exception.getMessage();
+                boolean handled = outboxEventService.handlePublishFailure(outboxEvent.getId(), instanceId, errorMessage);
+                if (handled) {
+                    log.error("Outbox event publishing failed. id={}", outboxEvent.getId(), exception);
+                } else {
+                    log.warn("Outbox event failure could not be recorded because ownership was lost. id={}", outboxEvent.getId());
                 }
             }
-
         }
+
     }
+
 
     private Class<?> resolveEventClass(String eventType) {
 
@@ -90,5 +89,5 @@ public class OutboxPublisher {
             );
         };
     }
-
 }
+

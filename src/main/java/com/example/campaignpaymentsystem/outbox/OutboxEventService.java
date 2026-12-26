@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -15,42 +16,46 @@ public class OutboxEventService {
     private final ObjectMapper objectMapper;
 
     @Transactional
-    public void saveEvent(String aggregateType, String eventType, String topic, String messageKey, Object event){
+    public void saveEvent(String aggregateType, String eventType, String topic, String messageKey, Object event) {
 
-            String payload = objectMapper.valueToTree(event).toString();
+        String payload = objectMapper.valueToTree(event).toString();
 
-            OutboxEvent outboxEvent = OutboxEvent.builder()
-                    .aggregateType(aggregateType)
-                    .eventType(eventType).topic(topic).messageKey(messageKey).payload(payload)
-                    .status(OutboxStatus.PENDING).createdAt(LocalDateTime.now()).build();
-
-            outboxEventRepository.save(outboxEvent);
-    }
-
-    @Transactional
-    public void markAsPublished(Long eventId){
-        OutboxEvent outboxEvent = outboxEventRepository.findById(eventId).orElseThrow(() -> new IllegalArgumentException("Outbox event not found: " + eventId));
-
-        outboxEvent.setStatus(OutboxStatus.PUBLISHED);
-        outboxEvent.setPublishedAt(LocalDateTime.now());
+        OutboxEvent outboxEvent = OutboxEvent.builder()
+                .aggregateType(aggregateType)
+                .eventType(eventType).topic(topic).messageKey(messageKey).payload(payload)
+                .status(OutboxStatus.PENDING).createdAt(LocalDateTime.now()).build();
 
         outboxEventRepository.save(outboxEvent);
     }
 
     @Transactional
-    public void markAsFailed(Long id, String errorMessage) {
-        OutboxEvent outboxEvent = findOutboxEventByIdOrThrow(id);
-        outboxEvent.setStatus(OutboxStatus.FAILED);
-        outboxEvent.setLastError(errorMessage);
+    public List<OutboxEvent> claimEvents(String instanceId, int batchSize, long leaseSeconds) {
+        LocalDateTime now = LocalDateTime.now();
+        List<OutboxEvent> events = outboxEventRepository.findEventsToClaim(now, batchSize);
+        for (OutboxEvent event : events) {
+            event.setStatus(OutboxStatus.PROCESSING);
+            event.setClaimedBy(instanceId);
+            event.setLockedUntil(now.plusSeconds(leaseSeconds));
+        }
+        return events;
     }
 
     @Transactional
-    public void incrementRetryCount(Long id, int newRetryCount) {
-        OutboxEvent outboxEvent = findOutboxEventByIdOrThrow(id);
-        outboxEvent.setRetryCount(newRetryCount);
+    public boolean markAsPublished(Long id, String instanceId) {
+        return outboxEventRepository.markAsPublishedIfOwned(
+                id,
+                instanceId,
+                LocalDateTime.now()) == 1;
     }
 
-    private OutboxEvent findOutboxEventByIdOrThrow(Long id){
-        return outboxEventRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("Outbox event not found"));
+    @Transactional
+    public boolean handlePublishFailure(
+            Long id,
+            String instanceId,
+            String errorMessage) {
+        return outboxEventRepository.markAsFailedIfOwned(
+                id,
+                instanceId,
+                errorMessage) == 1;
     }
 }

@@ -339,8 +339,8 @@ public class CustomerCampaignServiceImplTest {
         List<CustomerCampaignResponse> result = customerCampaignService.getAllCustomerCampaigns();
 
         assertEquals(1, result.size());
-        assertEquals(expectedResponse.getId(), result.get(0).getId());
-        assertEquals(expectedResponse.getCustomerCampaignStatus(), result.get(0).getCustomerCampaignStatus());
+        assertEquals(expectedResponse.getId(), result.getFirst().getId());
+        assertEquals(expectedResponse.getCustomerCampaignStatus(), result.getFirst().getCustomerCampaignStatus());
 
         verify(customerCampaignRepository).findAll();
         verify(customerCampaignMapper).toResponseList(customerCampaignList);
@@ -367,4 +367,125 @@ public class CustomerCampaignServiceImplTest {
         verify(customerCampaignRepository).findById(999L);
     }
 
+    @Test
+    void joinCampaign_shouldThrowExceptionWhenCampaignHasNotStarted() {
+        Campaign campaign = new Campaign();
+        campaign.setId(1L);
+        campaign.setCampaignStatus(CampaignStatus.ACTIVE);
+        campaign.setStartDate(LocalDate.now().plusDays(5));
+        campaign.setEndDate(LocalDate.now().plusDays(10));
+
+        Customer customer = new Customer();
+        customer.setId(1L);
+
+        CustomerCampaignRequest request = new CustomerCampaignRequest();
+        request.setCampaignId(campaign.getId());
+        request.setCustomerId(customer.getId());
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
+        when(campaignRepository.findById(1L)).thenReturn(Optional.of(campaign));
+
+        assertThrows(
+                InvalidCustomerCampaignException.class,
+                () -> customerCampaignService.joinCampaign(request)
+        );
+    }
+
+    @Test
+    void joinCampaign_shouldAllowCustomerWhenMinimumAgeIsNotSpecified() {
+        Campaign campaign = new Campaign();
+        campaign.setId(1L);
+        campaign.setCampaignStatus(CampaignStatus.ACTIVE);
+        campaign.setStartDate(LocalDate.now().minusDays(5));
+        campaign.setEndDate(LocalDate.now().plusDays(5));
+        campaign.setMinAge(null);
+        campaign.setMaxAge(65);
+
+        Customer customer = new Customer();
+        customer.setId(1L);
+        customer.setBirthDate(LocalDate.now().minusYears(25));
+
+        CustomerCampaignRequest request = new CustomerCampaignRequest();
+        request.setCampaignId(campaign.getId());
+        request.setCustomerId(customer.getId());
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
+        when(campaignRepository.findById(1L)).thenReturn(Optional.of(campaign));
+        when(customerCampaignRepository.existsByCustomerIdAndCampaignId(1L, 1L))
+                .thenReturn(false);
+
+        CustomerCampaign saved = new CustomerCampaign();
+        saved.setId(1L);
+        saved.setCustomer(customer);
+        saved.setCampaign(campaign);
+
+        when(customerCampaignRepository.save(any(CustomerCampaign.class)))
+                .thenReturn(saved);
+
+        CustomerCampaignResponse expectedResponse = new CustomerCampaignResponse();
+
+        when(customerCampaignMapper.toResponse(saved)).thenReturn(expectedResponse);
+
+        CustomerCampaignResponse result = customerCampaignService.joinCampaign(request);
+
+        assertEquals(expectedResponse, result);
+
+        verify(customerCampaignRepository).save(any(CustomerCampaign.class));
+        verify(outboxEventService).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CustomerJoinedCampaignEvent.class)
+        );
+    }
+
+    @Test
+    void joinCampaign_shouldAllowCustomerWhenMaximumAgeIsNotSpecified() {
+        Campaign campaign = new Campaign();
+        campaign.setId(1L);
+        campaign.setCampaignStatus(CampaignStatus.ACTIVE);
+        campaign.setStartDate(LocalDate.now().minusDays(5));
+        campaign.setEndDate(LocalDate.now().plusDays(5));
+        campaign.setMinAge(18);
+        campaign.setMaxAge(null);
+
+        Customer customer = new Customer();
+        customer.setId(1L);
+        customer.setBirthDate(LocalDate.now().minusYears(70));
+
+        CustomerCampaignRequest request = new CustomerCampaignRequest();
+        request.setCampaignId(campaign.getId());
+        request.setCustomerId(customer.getId());
+
+        when(customerRepository.findById(1L)).thenReturn(Optional.of(customer));
+        when(campaignRepository.findById(1L)).thenReturn(Optional.of(campaign));
+        when(customerCampaignRepository.existsByCustomerIdAndCampaignId(1L, 1L))
+                .thenReturn(false);
+
+        CustomerCampaign saved = new CustomerCampaign();
+        saved.setId(1L);
+        saved.setCustomer(customer);
+        saved.setCampaign(campaign);
+
+        when(customerCampaignRepository.save(any(CustomerCampaign.class)))
+                .thenReturn(saved);
+
+        CustomerCampaignResponse expectedResponse = new CustomerCampaignResponse();
+
+        when(customerCampaignMapper.toResponse(saved)).thenReturn(expectedResponse);
+
+        CustomerCampaignResponse result = customerCampaignService.joinCampaign(request);
+
+        assertEquals(expectedResponse, result);
+
+        verify(customerCampaignRepository).save(any(CustomerCampaign.class));
+        verify(outboxEventService).saveEvent(
+                anyString(),
+                anyString(),
+                anyString(),
+                anyString(),
+                any(CustomerJoinedCampaignEvent.class)
+        );
+    }
 }
